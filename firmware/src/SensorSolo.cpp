@@ -23,11 +23,16 @@ void SensorSolo::calibrar(int leituraSeco, int leituraMolhado) {
 void SensorSolo::lerDados() {
     int leituraBruta = analogRead(pinoAnalise);
     
-    // LINHA TEMPORÁRIA PARA DEBUG:
-    Serial.printf("DEBUG SOLO - Valor Bruto ADC: %d\n", leituraBruta);
+    // LINHA DE DEBUG ATIVADA:
+    Serial.printf("RAIO-X SOLO -> Bruto: %d \n", leituraBruta);
     
-    // Garante que não teremos valores bizarros como -5% ou 110%
-    umidadePercentual = constrain(umidadePercentual, 0, 100);
+    int valorSeco = 3500;    // Os valores que você configurou antes
+    int valorMolhado = 1500; 
+    
+    umidadePercentual = map(leituraBruta, valorSeco, valorMolhado, 0, 100);
+    
+    // Para teste, vou COMENTAR o constrain temporariamente
+    // umidadeAtual = constrain(umidadeAtual, 0, 100); 
 }
 
 int SensorSolo::getUmidade() { return umidadePercentual; }
