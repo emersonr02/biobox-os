@@ -1,7 +1,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 
-// Importando o nosso ecossistema de classes
+// Ecossistema de classes do Biobox OS
 #include "SensorClima.h"
 #include "SensorSolo.h"
 #include "SensorNivel.h"
@@ -17,21 +17,27 @@
 #define PINO_SCL 22
 #define PINO_LED 14
 #define QTD_LEDS 16
-#define PINO_BOMBA 26
-#define PINO_NEVOA 27
+#define PINO_BOMBA 26      // Cinza
+#define PINO_NEVOA 27      // Verde
+#define PINO_AQUECEDOR 19  // Amarelo
+#define PINO_EXAUSTOR 18   // Branco
 #define PINO_SOLO 32
 #define PINO_NIVEL 33
 
 // ==========================================
-// 🎯 PARÂMETROS DO BIOMA (O "Cérebro" da Estufa)
+// 🎯 PARÂMETROS DO BIOMA
 // ==========================================
-const int UMIDADE_SOLO_ALVO = 40;   // % mínima de humidade na terra
-const float UMIDADE_AR_ALVO = 65.0; // % mínima de humidade no ar
-const int HORA_AMANHECER = 6;       // Liga a luz às 06:00
-const int HORA_ANOITECER = 20;      // Desliga a luz às 20:00 (14h de Fotoperíodo)
+const int UMIDADE_SOLO_ALVO = 40; 
+const float UMIDADE_AR_ALVO = 80.0; 
+const float TEMP_ALVO = 25.0;
+const float MARGEM_HISTERESE = 5.0; 
+const float MARGEM_TEMP = 2.0;
+
+const int HORA_AMANHECER = 6; 
+const int HORA_ANOITECER = 20;
 
 // ==========================================
-// 🛠️ INSTANCIANDO OS OBJETOS
+// 🛠️ INSTÂNCIAS
 // ==========================================
 SensorClima clima;
 SensorSolo solo(PINO_SOLO);
@@ -39,90 +45,105 @@ SensorNivel nivelAgua(PINO_NIVEL);
 
 AtuadorRele bombaAgua(PINO_BOMBA, true);
 AtuadorRele umidificador(PINO_NEVOA, true);
+AtuadorRele aquecedor(PINO_AQUECEDOR, true);
+AtuadorRele exaustor(PINO_EXAUSTOR, true);
 
 RelogioRTC rtc;
 LuzLED sol(PINO_LED, QTD_LEDS);
 InterfaceOLED tela;
 
-// Variáveis de ritmo do sistema
 unsigned long ultimoCiclo = 0;
-const long intervaloDeLeitura = 2000; // O cérebro pensa a cada 2 segundos
+const long intervaloDeLeitura = 2000; 
+
+// Protótipo da função de telemetria
+void exibirLog(float t, float hAr, int hSolo, bool agua);
 
 void setup() {
     Serial.begin(115200);
-    
-    // 1. Acorda o barramento de comunicação principal (MUITO IMPORTANTE SER O PRIMEIRO)
     Wire.begin(PINO_SDA, PINO_SCL);
 
-    // 2. Inicia o "Rosto" da máquina primeiro para dar feedback visual
+    // Inicialização dos módulos
     tela.inicializar();
-    
-    // 3. Inicializa os Sensores (Os Olhos)
     clima.inicializar();
     solo.inicializar();
     nivelAgua.inicializar();
     rtc.inicializar();
-
-    // 4. Inicializa os Atuadores (Os Músculos)
     bombaAgua.inicializar();
     umidificador.inicializar();
+    aquecedor.inicializar();
+    exaustor.inicializar();
     sol.inicializar();
 
-    Serial.println("\n[SISTEMA] Todos os modulos online. Iniciando loop principal.");
+    Serial.println("\n[SISTEMA] Biobox OS v2.1 Online - Aguardando estabilizacao...");
 }
 
 void loop() {
     unsigned long tempoAtual = millis();
 
-    // Loop Não-Bloqueante: Só executa a cada 2 segundos
     if (tempoAtual - ultimoCiclo >= intervaloDeLeitura) {
         ultimoCiclo = tempoAtual;
 
-        // --- FASE 1: LEITURA DE DADOS ---
+        // --- FASE 1: LEITURA ---
         clima.lerDados();
         solo.lerDados();
         nivelAgua.lerDados();
-        
+        float t = clima.getTemperatura();
+        float hAr = clima.getUmidade();
+        int hSolo = solo.getUmidade();
         int horaAtual = rtc.getHora();
-        String horaString = rtc.getHoraFormatada();
+        bool temAgua = nivelAgua.hasAgua();
 
-        // --- FASE 2: LÓGICA DO FOTOPERÍODO (Luz) ---
-        if (horaAtual >= HORA_AMANHECER && horaAtual < HORA_ANOITECER) {
-            sol.ligarSol();
-        } else {
-            sol.desligar();
-        }
-
-        // --- FASE 3: LÓGICA DE CLIMA E SEGURANÇA (Relés) ---
-        if (!nivelAgua.hasAgua()) {
-            // KILL-SWITCH: Tanque vazio! Corta tudo imediatamente.
+        // 🚨 TRAVA DE SEGURANÇA (Fail-Safe)
+        if (isnan(t) || t < -10 || t > 60) { 
+            Serial.println("[ERRO CRÍTICO] Sensor AHT20 com leitura invalida! Shutdown de seguranca.");
+            aquecedor.desligar();
+            exaustor.desligar();
             bombaAgua.desligar();
             umidificador.desligar();
-        } else {
-            // Tem água, pode processar as regras do bioma
-            
-            // Regra da Rega
-            if (solo.getUmidade() < UMIDADE_SOLO_ALVO) {
-                bombaAgua.ligar();
-            } else {
-                bombaAgua.desligar();
-            }
-
-            // Regra do Nevoeiro
-            if (clima.getUmidade() < UMIDADE_AR_ALVO) {
-                umidificador.ligar();
-            } else {
-                umidificador.desligar();
-            }
+            return; 
         }
 
-        // --- FASE 4: ATUALIZAÇÃO DA INTERFACE (OLED) ---
-        tela.atualizarDashboard(
-            clima.getTemperatura(),
-            clima.getUmidade(),
-            solo.getUmidade(),
-            horaString,
-            nivelAgua.hasAgua()
-        );
+        // --- FASE 2: FOTOPERÍODO ---
+        if (horaAtual >= HORA_AMANHECER && horaAtual < HORA_ANOITECER) sol.ligarSol();
+        else sol.desligar();
+
+        // --- FASE 3: LÓGICA DE CLIMA (Histerese) ---
+        
+        // 💧 Controle de Água (Bypass temporário para testes sem o sensor de nível)
+        // Se quiseres ativar o Kill-Switch, basta descomentar a linha abaixo e a chave de fechamento
+        // if (!temAgua) { bombaAgua.desligar(); umidificador.desligar(); } else {
+
+            // Regra da Bomba (Solo)
+            if (hSolo < (UMIDADE_SOLO_ALVO - MARGEM_HISTERESE)) bombaAgua.ligar();
+            else if (hSolo > (UMIDADE_SOLO_ALVO + MARGEM_HISTERESE)) bombaAgua.desligar();
+
+            // Regra da Névoa (Ar)
+            if (hAr < (UMIDADE_AR_ALVO - MARGEM_HISTERESE)) umidificador.ligar();
+            else if (hAr > (UMIDADE_AR_ALVO + MARGEM_HISTERESE)) umidificador.desligar();
+
+        // } // Fim do Kill-Switch
+
+        // 🌡️ Controle Térmico
+        if (t < (TEMP_ALVO - MARGEM_TEMP)) {
+            aquecedor.ligar();
+            exaustor.desligar();
+        } else if (t > (TEMP_ALVO + MARGEM_TEMP)) {
+            aquecedor.desligar();
+            exaustor.ligar();
+        }
+
+        // --- FASE 4: INTERFACE E TELEMETRIA ---
+        tela.atualizarDashboard(t, hAr, hSolo, rtc.getHoraFormatada(), temAgua);
+        exibirLog(t, hAr, hSolo, temAgua);
     }
+}
+
+// Implementação do Log (Fora do Loop)
+void exibirLog(float t, float hAr, int hSolo, bool agua) {
+    Serial.printf(">>> T: %.1fC | H: %.1f%% | Solo: %d%% | Agua: %s | B:%s N:%s A:%s E:%s\n", 
+                  t, hAr, hSolo, agua ? "OK" : "VAZIO",
+                  bombaAgua.isLigado() ? "ON" : "OFF",
+                  umidificador.isLigado() ? "ON" : "OFF",
+                  aquecedor.isLigado() ? "ON" : "OFF",
+                  exaustor.isLigado() ? "ON" : "OFF");
 }

@@ -1,17 +1,16 @@
 #include "SensorSolo.h"
 #include <Arduino.h>
 
-// Construtor: Guarda o pino e define valores de calibração padrão de fábrica
+// Construtor: Inicializa os membros da classe que estão no seu .h
 SensorSolo::SensorSolo(int pino) {
     pinoAnalise = pino;
-    valorSeco = 3000;    // Valor genérico de terra seca no ESP32
-    valorMolhado = 1200; // Valor genérico de água no ESP32
+    // IMPORTANTE: Aqui atribuímos aos membros da classe, sem o "int" na frente
+    valorSeco = 3200;    
+    valorMolhado = 1100;
     umidadePercentual = 0;
 }
 
 void SensorSolo::inicializar() {
-    // Pinos analógicos de leitura no ESP32 não precisam de pinMode obrigatório,
-    // mas é boa prática para clareza da arquitetura.
     pinMode(pinoAnalise, INPUT);
 }
 
@@ -21,19 +20,23 @@ void SensorSolo::calibrar(int leituraSeco, int leituraMolhado) {
 }
 
 void SensorSolo::lerDados() {
-    int leituraBruta = analogRead(pinoAnalise);
+    // 1. Usamos 'pinoAnalise' que é o nome que você definiu no construtor
+    int bruto = analogRead(pinoAnalise); 
     
-    // LINHA DE DEBUG ATIVADA:
-    Serial.printf("RAIO-X SOLO -> Bruto: %d \n", leituraBruta);
+    // 2. Usamos 'valorSeco' e 'valorMolhado' que agora são membros da classe
+    // Mapeamento linear inverso: Seco (3200) -> 0% | Molhado (1100) -> 100%
+    int percentual = map(bruto, valorSeco, valorMolhado, 0, 100);
     
-    int valorSeco = 3500;    // Os valores que você configurou antes
-    int valorMolhado = 1500; 
+    // 3. Travamos o valor entre 0 e 100 e guardamos no membro da classe
+    umidadePercentual = constrain(percentual, 0, 100);
     
-    umidadePercentual = map(leituraBruta, valorSeco, valorMolhado, 0, 100);
-    
-    // Para teste, vou COMENTAR o constrain temporariamente
-    // umidadeAtual = constrain(umidadeAtual, 0, 100); 
+    Serial.printf("RAIO-X SOLO -> Bruto: %d | Calculado: %d%%\n", bruto, umidadePercentual);
 }
 
-int SensorSolo::getUmidade() { return umidadePercentual; }
-int SensorSolo::getValorBruto() { return analogRead(pinoAnalise); }
+int SensorSolo::getUmidade() { 
+    return umidadePercentual; 
+}
+
+int SensorSolo::getValorBruto() { 
+    return analogRead(pinoAnalise); 
+}

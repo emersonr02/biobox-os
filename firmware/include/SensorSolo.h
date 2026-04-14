@@ -1,25 +1,20 @@
-#ifndef SENSOR_SOLO_H
-#define SENSOR_SOLO_H
+#ifndef SENSORSOLO_H
+#define SENSORSOLO_H
 
 class SensorSolo {
-  private:
+private:
     int pinoAnalise;
-    int valorSeco;
-    int valorMolhado;
     int umidadePercentual;
+    int valorSeco;      // Atributo para guardar a calibração
+    int valorMolhado;   // Atributo para guardar a calibração
 
-  public:
-    // O construtor agora pede qual pino o sensor está ligado
+public:
     SensorSolo(int pino);
-    
     void inicializar();
     void lerDados();
-    
-    // Método para você injetar a calibração depois do teste do copo d'água
-    void calibrar(int leituraSeco, int leituraMolhado); 
-    
+    void calibrar(int leituraSeco, int leituraMolhado);
     int getUmidade();
-    int getValorBruto(); // Útil apenas para a fase de testes/calibração
+    int getValorBruto();
 };
 
 #endif
