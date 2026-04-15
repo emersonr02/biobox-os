@@ -1,21 +1,21 @@
-#ifndef RELOGIO_RTC_H
-#define RELOGIO_RTC_H
+#ifndef RELOGIORTC_H
+#define RELOGIORTC_H
 
 #include <RTClib.h>
-#include <Arduino.h>
 
 class RelogioRTC {
-  private:
+private:
     RTC_DS3231 rtc;
-    bool statusOk;
+    char bufferDataHora[20]; // Buffer para formatar a string de saída
 
-  public:
+public:
     RelogioRTC();
     bool inicializar();
-    
-    int getHora();             // Retorna 0 a 23 (Excelente para os IFs do fotoperíodo)
-    String getHoraFormatada(); // Retorna "14:30" (Excelente para o ecrã OLED)
-    bool isOk();
+    String getHoraFormatada();
+    String getDataFormatada();
+    int getHoraAtual();
+    int getMinutoAtual();
+    void ajustarDataHora(int ano, int mes, int dia, int hora, int min, int seg);
 };
 
 #endif

@@ -90,7 +90,7 @@ void loop() {
         float t = clima.getTemperatura();
         float hAr = clima.getUmidade();
         int hSolo = solo.getUmidade();
-        int horaAtual = rtc.getHora();
+        int horaAtual = rtc.getHoraAtual();
         bool temAgua = nivelAgua.hasAgua();
 
         // 🚨 TRAVA DE SEGURANÇA (Fail-Safe)
@@ -123,15 +123,20 @@ void loop() {
 
         // } // Fim do Kill-Switch
 
-        // 🌡️ Controle Térmico
-        if (t < (TEMP_ALVO - MARGEM_TEMP)) {
-            aquecedor.ligar();
-            exaustor.desligar();
-        } else if (t > (TEMP_ALVO + MARGEM_TEMP)) {
-            aquecedor.desligar();
-            exaustor.ligar();
-        }
-
+            // Controle Térmico Refinado
+            if (t < (TEMP_ALVO - MARGEM_TEMP)) {
+                aquecedor.ligar();
+                exaustor.desligar();
+            } else if (t > (TEMP_ALVO + MARGEM_TEMP)) {
+                aquecedor.desligar();
+                exaustor.ligar();
+            } else if (t >= TEMP_ALVO && aquecedor.isLigado()) {
+                // Desliga o aquecedor assim que atingir o alvo para evitar inércia térmica
+                aquecedor.desligar();
+            } else if (t <= TEMP_ALVO && exaustor.isLigado()) {
+                // Desliga o exaustor assim que atingir o alvo
+                exaustor.desligar();
+            }
         // --- FASE 4: INTERFACE E TELEMETRIA ---
         tela.atualizarDashboard(t, hAr, hSolo, rtc.getHoraFormatada(), temAgua);
         exibirLog(t, hAr, hSolo, temAgua);
