@@ -111,7 +111,7 @@ void loop() {
         
         // 💧 Controle de Água (Bypass temporário para testes sem o sensor de nível)
         // Se quiseres ativar o Kill-Switch, basta descomentar a linha abaixo e a chave de fechamento
-        // if (!temAgua) { bombaAgua.desligar(); umidificador.desligar(); } else {
+        if (!temAgua) { bombaAgua.desligar(); umidificador.desligar(); } else {
 
             // Regra da Bomba (Solo)
             if (hSolo < (UMIDADE_SOLO_ALVO - MARGEM_HISTERESE)) bombaAgua.ligar();
@@ -121,7 +121,7 @@ void loop() {
             if (hAr < (UMIDADE_AR_ALVO - MARGEM_HISTERESE)) umidificador.ligar();
             else if (hAr > (UMIDADE_AR_ALVO + MARGEM_HISTERESE)) umidificador.desligar();
 
-        // } // Fim do Kill-Switch
+        } // Fim do Kill-Switch
 
             // Controle Térmico Refinado
             if (t < (TEMP_ALVO - MARGEM_TEMP)) {
