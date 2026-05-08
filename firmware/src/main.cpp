@@ -13,7 +13,7 @@
 // ==========================================
 // 📍 MAPEAMENTO DE PINOS ESP32
 // ==========================================
-#define PINO_SDA 23
+#define PINO_SDA 21
 #define PINO_SCL 22
 #define PINO_LED 14
 #define QTD_LEDS 16
