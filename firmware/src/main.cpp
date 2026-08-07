@@ -13,14 +13,14 @@
 // ==========================================
 // 📍 MAPEAMENTO DE PINOS ESP32
 // ==========================================
-#define PINO_SDA 21
-#define PINO_SCL 22
+#define PINO_SDA 21     //preto
+#define PINO_SCL 22     // branco
 #define PINO_LED 14
 #define QTD_LEDS 16
 #define PINO_BOMBA 26      // Cinza
 #define PINO_NEVOA 27      // Verde
-#define PINO_AQUECEDOR 19  // Amarelo
-#define PINO_EXAUSTOR 18   // Branco
+#define PINO_AQUECEDOR 13  // Amarelo
+#define PINO_EXAUSTOR 12   // Branco
 #define PINO_SOLO 32
 #define PINO_NIVEL 33
 
