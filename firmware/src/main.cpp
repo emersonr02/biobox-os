@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <Wire.h>
+#include <esp_task_wdt.h>
 
 // Ecossistema de classes do Biobox OS
 #include "SensorClima.h"
@@ -20,9 +21,12 @@
 #define PINO_BOMBA 26      // Cinza
 #define PINO_NEVOA 27      // Verde
 #define PINO_AQUECEDOR 13  // Amarelo
-#define PINO_EXAUSTOR 12   // Branco
+#define PINO_EXAUSTOR 25   // Branco (movido do GPIO12: pino de strapping do boot do ESP32)
 #define PINO_SOLO 32
 #define PINO_NIVEL 33
+
+// Watchdog: reinicia o ESP32 se o loop principal travar (ex: I2C preso)
+#define WDT_TIMEOUT_SEGUNDOS 15
 
 // ==========================================
 // 🎯 PARÂMETROS DO BIOMA
@@ -64,20 +68,31 @@ void setup() {
 
     // Inicialização dos módulos
     tela.inicializar();
-    clima.inicializar();
+    if (!clima.inicializar()) {
+        Serial.println("[ERRO CRÍTICO] Sensor AHT20 nao respondeu na inicializacao!");
+    }
     solo.inicializar();
     nivelAgua.inicializar();
-    rtc.inicializar();
+    if (!rtc.inicializar()) {
+        Serial.println("[ERRO CRÍTICO] RTC nao respondeu na inicializacao!");
+    }
     bombaAgua.inicializar();
     umidificador.inicializar();
     aquecedor.inicializar();
     exaustor.inicializar();
     sol.inicializar();
 
+    // Watchdog: se o loop nao "confirmar vida" dentro do timeout, o ESP32 reinicia
+    esp_task_wdt_init(WDT_TIMEOUT_SEGUNDOS, true);
+    esp_task_wdt_add(NULL);
+
     Serial.println("\n[SISTEMA] Biobox OS v2.1 Online - Aguardando estabilizacao...");
 }
 
 void loop() {
+    // Confirma ao watchdog que o loop principal esta vivo e progredindo
+    esp_task_wdt_reset();
+
     unsigned long tempoAtual = millis();
 
     if (tempoAtual - ultimoCiclo >= intervaloDeLeitura) {
@@ -90,27 +105,33 @@ void loop() {
         float t = clima.getTemperatura();
         float hAr = clima.getUmidade();
         int hSolo = solo.getUmidade();
-        int horaAtual = rtc.getHoraAtual();
         bool temAgua = nivelAgua.hasAgua();
 
         // 🚨 TRAVA DE SEGURANÇA (Fail-Safe)
-        if (isnan(t) || t < -10 || t > 60) { 
-            Serial.println("[ERRO CRÍTICO] Sensor AHT20 com leitura invalida! Shutdown de seguranca.");
+        // Cobre tanto leitura fisicamente absurda quanto sensor que nunca respondeu no I2C
+        // (nesse caso a leitura fica parada em 0.0 e passaria despercebida pelo teste de faixa)
+        if (!clima.isOk() || isnan(t) || t < -10 || t > 60) {
+            Serial.println("[ERRO CRÍTICO] Sensor AHT20 ausente ou com leitura invalida! Shutdown de seguranca.");
             aquecedor.desligar();
             exaustor.desligar();
             bombaAgua.desligar();
             umidificador.desligar();
-            return; 
+            return;
         }
 
         // --- FASE 2: FOTOPERÍODO ---
-        if (horaAtual >= HORA_AMANHECER && horaAtual < HORA_ANOITECER) sol.ligarSol();
-        else sol.desligar();
+        // Sem RTC confiavel nao ha como saber a hora: mantem o sol desligado por seguranca
+        if (!rtc.isOk()) {
+            sol.desligar();
+        } else {
+            int horaAtual = rtc.getHoraAtual();
+            if (horaAtual >= HORA_AMANHECER && horaAtual < HORA_ANOITECER) sol.ligarSol();
+            else sol.desligar();
+        }
 
         // --- FASE 3: LÓGICA DE CLIMA (Histerese) ---
         
-        // 💧 Controle de Água (Bypass temporário para testes sem o sensor de nível)
-        // Se quiseres ativar o Kill-Switch, basta descomentar a linha abaixo e a chave de fechamento
+        // 💧 Kill-Switch de água: sem água no reservatório, bomba e névoa ficam bloqueadas
         if (!temAgua) { bombaAgua.desligar(); umidificador.desligar(); } else {
 
             // Regra da Bomba (Solo)

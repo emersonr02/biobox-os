@@ -7,6 +7,7 @@ class RelogioRTC {
 private:
     RTC_DS3231 rtc;
     char bufferDataHora[20]; // Buffer para formatar a string de saída
+    bool statusOk;
 
 public:
     RelogioRTC();
@@ -16,6 +17,7 @@ public:
     int getHoraAtual();
     int getMinutoAtual();
     void ajustarDataHora(int ano, int mes, int dia, int hora, int min, int seg);
+    bool isOk();            // Retorna se o RTC está vivo
 };
 
 #endif

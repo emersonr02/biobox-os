@@ -1,9 +1,12 @@
 #include "RelogioRTC.h"
 
-RelogioRTC::RelogioRTC() {}
+RelogioRTC::RelogioRTC() {
+    statusOk = false;
+}
 
 bool RelogioRTC::inicializar() {
     if (!rtc.begin()) {
+        statusOk = false;
         return false; // Falha na comunicação I2C
     }
 
@@ -12,8 +15,11 @@ bool RelogioRTC::inicializar() {
         // Sincroniza com a hora da compilação do código
         rtc.adjust(DateTime(F(__DATE__), F(__TIME__)));
     }
+    statusOk = true;
     return true;
 }
+
+bool RelogioRTC::isOk() { return statusOk; }
 
 String RelogioRTC::getHoraFormatada() {
     DateTime agora = rtc.now();
